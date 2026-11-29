@@ -230,6 +230,15 @@ export function useActions() {
       const res = await api<{ subscriber: Subscriber }>(`/api/subscriber/reminders/${id}`, { method: 'DELETE' })
       await setSubscriber(res.subscriber)
     },
+    async detectQueue(id: string): Promise<{ updated: boolean; queue?: string; reason?: string }> {
+      if (demo) return { updated: false, reason: 'DEMO' }
+      const res = await api<{ updated: boolean; queue?: string; reason?: string; subscriber: Subscriber }>(
+        `/api/subscriber/addresses/${id}/refresh-queue`,
+        { method: 'POST' },
+      )
+      await setSubscriber(res.subscriber)
+      return { updated: res.updated, queue: res.queue, reason: res.reason }
+    },
     async refreshDtek() {
       if (demo) {
         await mutate()

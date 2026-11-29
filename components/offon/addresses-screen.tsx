@@ -9,6 +9,8 @@ import { queueLabel } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { useActions, useT } from '@/hooks/use-app-data'
 import { RestoreOptions } from './restore-options'
+import { ChangeQueueSheet } from './change-queue-sheet'
+import { isQueueStale } from '@/lib/queues'
 import { ReferralCard, TrialCard } from './perks'
 import { Switch } from './switch'
 
@@ -27,6 +29,7 @@ export function AddressesScreen({ data, now, onAdd, onOpenSettings, onOpen }: Ad
   const { subscriber, snapshot } = data
   const max = maxAddresses(data)
   const lockedLabels = subscriber.addresses.filter((a) => a.locked).map((a) => a.label)
+  const [changing, setChanging] = useState<Address | null>(null)
 
   return (
     <div className="space-y-4">
@@ -54,7 +57,14 @@ export function AddressesScreen({ data, now, onAdd, onOpenSettings, onOpen }: Ad
       ) : (
         <ul className="space-y-3">
           {subscriber.addresses.map((a) => (
-            <AddressCard key={a.id} address={a} state={queueStatus(snapshot, a.queue, now).now.state} onOpen={onOpen} />
+            <AddressCard
+              key={a.id}
+              address={a}
+              stale={isQueueStale(snapshot, a.queue, a.queueStale)}
+              state={queueStatus(snapshot, a.queue, now).now.state}
+              onOpen={onOpen}
+              onChangeQueue={() => setChanging(a)}
+            />
           ))}
         </ul>
       )}
@@ -67,6 +77,7 @@ export function AddressesScreen({ data, now, onAdd, onOpenSettings, onOpen }: Ad
           <ReferralCard />
         </>
       )}
+      {changing && <ChangeQueueSheet address={changing} snapshot={snapshot} onClose={() => setChanging(null)} />}
     </div>
   )
 }
@@ -74,8 +85,12 @@ export function AddressesScreen({ data, now, onAdd, onOpenSettings, onOpen }: Ad
 function AddressCard({
   address: a,
   state,
+  stale,
   onOpen,
+  onChangeQueue,
 }: {
+  stale: boolean
+  onChangeQueue: () => void
   address: Address
   state: 'on' | 'off' | 'unknown'
   onOpen: (id: string) => void
@@ -111,7 +126,10 @@ function AddressCard({
             <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
             {[a.city, a.street !== '—' ? a.street : null, a.houseNum !== '—' ? a.houseNum : null].filter(Boolean).join(', ')}
           </p>
-          <p className="text-sm font-medium text-on">{queueLabel(lang, a.queue)}</p>
+          <p className={cn('text-sm font-medium', stale ? 'text-warn' : 'text-on')}>
+            {queueLabel(lang, a.queue)}
+            {stale ? ` · ${t('qchg.stale')}` : ''}
+          </p>
         </div>
         {a.locked ? (
           <span className="shrink-0 rounded-full border border-warn/50 bg-warn/10 px-2.5 py-1 text-xs font-medium">
@@ -141,6 +159,13 @@ function AddressCard({
 
       {expanded && (
         <div className="space-y-4 border-t bg-muted/30 p-4">
+          <button
+            type="button"
+            onClick={onChangeQueue}
+            className="w-full rounded-full border border-on/50 py-2 text-sm font-medium text-on hover:bg-on-soft"
+          >
+            {t('qchg.change')}
+          </button>
           <LeadSelect
             label={t('addrs.beforeOff')}
             value={a.notifyBeforeOffMin}

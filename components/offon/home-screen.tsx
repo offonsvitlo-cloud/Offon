@@ -13,6 +13,8 @@ import { AddressStrip } from './address-strip'
 import { HistorySection } from './history-section'
 import { ReminderSheet } from './reminder-sheet'
 import { RestoreOptions } from './restore-options'
+import { ChangeQueueSheet, QueueChangedCard } from './change-queue-sheet'
+import { isQueueStale } from '@/lib/queues'
 import { ShareScheduleSheet } from './share-schedule-sheet'
 import { ScheduleGrid } from './schedule-grid'
 import { StatusCard } from './status-card'
@@ -36,6 +38,7 @@ export function HomeScreen({ data, now, selectedId, onSelect, onAddAddress, onOp
   const [picked, setPicked] = useState<{ hour: number; dayKey: string; tomorrow: boolean } | null>(null)
   const visibleAlerts = useVisibleAlerts()
   const [shareOpen, setShareOpen] = useState(false)
+  const [changeQueue, setChangeQueue] = useState(false)
   const extras = useExtras()
 
   const { snapshot, subscriber } = data
@@ -95,6 +98,7 @@ export function HomeScreen({ data, now, selectedId, onSelect, onAddAddress, onOp
   }
 
   const status = queueStatus(snapshot, selected.queue, now)
+  const stale = isQueueStale(snapshot, selected.queue, selected.queueStale)
   const dayKey = showTomorrow ? status.tomorrowKey : status.todayKey
   const hours = dayKey ? snapshot.days?.[dayKey]?.[selected.queue] : undefined
   const alerts = visibleAlerts.filter((a) =>
@@ -129,13 +133,18 @@ export function HomeScreen({ data, now, selectedId, onSelect, onAddAddress, onOp
         }}
       />
 
-      {!selected.locked && !status.todayKey && (
+      {!selected.locked && !stale && !status.todayKey && (
         <p role="status" className="rounded-2xl border border-warn/50 bg-warn/10 p-3 text-sm">
           {t('home.noToday', { v: snapshot.update ?? '—' })}
         </p>
       )}
       {selected.locked ? (
         <RestoreOptions subscriber={subscriber} now={now} labels={[selected.label]} onOpenPro={onOpenSettings} />
+      ) : stale ? (
+        <>
+          <QueueChangedCard address={selected} snapshot={snapshot} onChange={() => setChangeQueue(true)} />
+          {changeQueue && <ChangeQueueSheet address={selected} snapshot={snapshot} onClose={() => setChangeQueue(false)} />}
+        </>
       ) : (
         <>
       <StatusCard status={status} />

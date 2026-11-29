@@ -8,6 +8,7 @@ import { DEMO_CITIES, DEMO_STREETS } from '@/lib/demo-data'
 import type { Snapshot } from '@/lib/schedule'
 import { cn } from '@/lib/utils'
 import { TrialCard } from './perks'
+import { snapshotQueues } from '@/lib/queues'
 import { useActions, useBootstrap, useT } from '@/hooks/use-app-data'
 
 interface AddAddressSheetProps {
@@ -113,7 +114,7 @@ export function AddAddressSheet({ open, onClose, snapshot, onAdded }: AddAddress
   if (!open) return null
 
   const houseEntries = Object.entries(houses.data?.houses ?? {})
-  const groups = snapshot.groups?.length ? snapshot.groups : Object.keys(snapshot.groupNames)
+  const groups = snapshotQueues(snapshot)
   const hq = houseQ.trim().toLowerCase()
   const shownHouses = hq ? houseEntries.filter(([num]) => num.toLowerCase().includes(hq)) : houseEntries
   const pickedHouse = house ? houses.data?.houses?.[house] : undefined

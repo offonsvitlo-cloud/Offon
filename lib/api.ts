@@ -18,6 +18,7 @@ export interface Address {
   emergencyInfo?: { type?: string; start?: string; end?: string } | null
   createdAt?: string
   locked?: boolean
+  queueStale?: boolean
 }
 
 export interface Subscriber {
@@ -55,7 +56,7 @@ export interface Reminder {
 }
 
 export const REWARD_DAYS = 1
-export const BUILD = 'v15'
+export const BUILD = 'v16'
 export const REWARD_ADS_GOAL = 10
 
 export function isTrialActive(s: Subscriber, now = Date.now()) {

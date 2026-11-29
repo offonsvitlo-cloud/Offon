@@ -13,6 +13,8 @@ export interface AdminStats {
   refBonusActive: number
   addresses: number
   usersWithoutAddress: number
+  staleQueueAddresses: number
+  staleQueueUsers: number
   pausedAddresses: number
   referrals: number
   adsToday: number
@@ -72,6 +74,19 @@ export interface AdminLogItem {
   target: string
   action: string
   detail?: string
+}
+
+export interface AdminTariff {
+  key: string
+  group: 'free' | 'pro' | 'ads' | 'ref'
+  unit: string
+  ru: string
+  uk: string
+  lo: number
+  hi: number
+  default: number
+  value: number
+  changed: boolean
 }
 
 export const MAIN_BOT = 'Offonsvitlo_bot'

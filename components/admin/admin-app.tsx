@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Crown, LoaderCircle, Lock, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
 import { api, ApiError, getTelegram, haptic, json } from '@/lib/api'
-import type { AdminLogItem, AdminStats, AdminUserDetail, AdminUserRow } from '@/lib/admin'
+import type { AdminLogItem, AdminStats, AdminTariff, AdminUserDetail, AdminUserRow } from '@/lib/admin'
 import { MAIN_BOT } from '@/lib/admin'
 import {
   clientPref,
@@ -64,7 +64,7 @@ export function AdminApp() {
   const { t, lang } = useAdminT()
   const [state, setState] = useState<'loading' | 'ok' | 'denied' | 'notg'>('loading')
   const [name, setName] = useState('')
-  const [tab, setTab] = useState<'stats' | 'users' | 'log'>('stats')
+  const [tab, setTab] = useState<'stats' | 'users' | 'tariffs' | 'log'>('stats')
   const [openId, setOpenId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -158,8 +158,8 @@ export function AdminApp() {
         </div>
       </header>
 
-      <nav className="mt-2 grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1" aria-label="tabs">
-        {(['stats', 'users', 'log'] as const).map((id) => (
+      <nav className="mt-2 grid grid-cols-4 gap-1 rounded-2xl bg-muted p-1" aria-label="tabs">
+        {(['stats', 'users', 'tariffs', 'log'] as const).map((id) => (
           <button
             key={id}
             type="button"
@@ -169,7 +169,7 @@ export function AdminApp() {
               setTab(id)
             }}
             className={cn(
-              'rounded-xl py-2 text-sm font-medium transition-colors',
+              'rounded-xl py-2 text-[13px] font-medium transition-colors',
               tab === id ? 'bg-card shadow-sm' : 'text-muted-foreground',
             )}
           >
@@ -181,6 +181,7 @@ export function AdminApp() {
       <main className="mt-4">
         {tab === 'stats' && <StatsTab t={t} onOpenUser={setOpenId} />}
         {tab === 'users' && <UsersTab t={t} lang={lang} onOpenUser={setOpenId} />}
+        {tab === 'tariffs' && <TariffsTab t={t} lang={lang} />}
         {tab === 'log' && <LogTab t={t} lang={lang} onOpenUser={setOpenId} />}
       </main>
 
@@ -280,7 +281,7 @@ export function StatsView({
         <Stat label={t('admin.s.pro')} value={s.proActive} hint={`${t('admin.s.proExp')}: ${s.proExpiring3d}`} />
         <Stat label={t('admin.s.tg')} value={s.telegramLinked} />
         <Stat label={t('admin.s.addr')} value={s.addresses} hint={`${t('admin.s.noaddr')}: ${s.usersWithoutAddress}`} />
-        <Stat label={t('admin.s.paused')} value={s.pausedAddresses} />
+        <Stat label={t('admin.s.paused')} value={s.pausedAddresses} hint={`${t('admin.s.stale')}: ${s.staleQueueAddresses}`} />
         <Stat label={t('admin.s.refs')} value={s.referrals} />
         <Stat label={t('admin.s.stars')} value={s.starsPaid} />
         <Stat label={t('admin.s.adsToday')} value={s.adsToday} hint={`${t('admin.s.adsTotal')}: ${s.adsTotal}`} />
@@ -473,6 +474,150 @@ function UsersTab({ t, lang, onOpenUser }: { t: TFn; lang: Lang; onOpenUser: (id
       )}
       <span className="sr-only">{lang}</span>
     </div>
+  )
+}
+
+/* ---------- тарифы и условия ---------- */
+
+const T_GROUPS = ['free', 'pro', 'ads', 'ref'] as const
+
+export function TariffsView({
+  items,
+  proDays,
+  t,
+  lang,
+  draft,
+  setDraft,
+  busy,
+  onSave,
+  onReset,
+}: {
+  items: AdminTariff[]
+  proDays: number
+  t: TFn
+  lang: Lang
+  draft: Record<string, string>
+  setDraft: (d: Record<string, string>) => void
+  busy: string | null
+  onSave: (key: string) => void
+  onReset: (key: string) => void
+}) {
+  return (
+    <div className="space-y-4">
+      <p className="rounded-2xl border bg-card p-3 text-xs text-muted-foreground">{t('admin.t.note', { n: proDays })}</p>
+      {T_GROUPS.map((g) => (
+        <section key={g}>
+          <h2 className="mb-1.5 text-sm font-medium">{t(`admin.t.${g}` as Key)}</h2>
+          <ul className="space-y-1.5">
+            {items
+              .filter((it) => it.group === g)
+              .map((it) => {
+                const val = draft[it.key] ?? String(it.value)
+                const dirty = draft[it.key] !== undefined && Number(draft[it.key]) !== it.value
+                const valid = /^\d+$/.test(val) && Number(val) >= it.lo && Number(val) <= it.hi
+                return (
+                  <li key={it.key} className="rounded-2xl border bg-card p-3">
+                    <p className="text-sm">{lang === 'ru' ? it.ru : it.uk}</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <input
+                        value={val}
+                        inputMode="numeric"
+                        onChange={(e) => setDraft({ ...draft, [it.key]: e.target.value.replace(/\D/g, '').slice(0, 6) })}
+                        aria-label={it.key}
+                        className="h-10 w-24 rounded-xl border border-input bg-background px-3 text-base tabular-nums outline-none focus:border-on"
+                      />
+                      <span className="text-sm text-muted-foreground">{it.unit}</span>
+                      {dirty && (
+                        <button
+                          type="button"
+                          disabled={!valid || busy === it.key}
+                          onClick={() => onSave(it.key)}
+                          className="ml-auto rounded-xl bg-on px-3 py-2 text-sm font-medium text-on-foreground disabled:opacity-40"
+                        >
+                          {t('admin.t.save')}
+                        </button>
+                      )}
+                      {!dirty && it.changed && (
+                        <button
+                          type="button"
+                          disabled={busy === it.key}
+                          onClick={() => onReset(it.key)}
+                          className="ml-auto rounded-xl border px-3 py-2 text-sm hover:bg-muted"
+                        >
+                          {t('admin.t.reset')}
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      {t('admin.t.default', { v: it.default })} · {t('admin.t.range', { lo: it.lo, hi: it.hi })}
+                      {it.changed ? ` · ${t('admin.t.changed')}` : ''}
+                    </p>
+                  </li>
+                )
+              })}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function TariffsTab({ t, lang }: { t: TFn; lang: Lang }) {
+  const [items, setItems] = useState<AdminTariff[] | null>(null)
+  const [proDays, setProDays] = useState(30)
+  const [draft, setDraft] = useState<Record<string, string>>({})
+  const [busy, setBusy] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  useEffect(() => {
+    api<{ items: AdminTariff[]; proPeriodDays: number }>('/api/admin/tariffs')
+      .then((r) => {
+        setItems(r.items)
+        setProDays(r.proPeriodDays)
+      })
+      .catch(() => setItems([]))
+  }, [])
+
+  const post = async (key: string, body: Record<string, unknown>) => {
+    setBusy(key)
+    try {
+      const r = await api<{ items: AdminTariff[] }>('/api/admin/tariffs', { method: 'POST', body: json({ key, ...body }) })
+      setItems(r.items)
+      setDraft((d) => {
+        const n = { ...d }
+        delete n[key]
+        return n
+      })
+      haptic('medium')
+      setToast(t('admin.a.done'))
+    } catch {
+      setToast(t('admin.a.fail'))
+    } finally {
+      setBusy(null)
+      setTimeout(() => setToast(null), 2500)
+    }
+  }
+
+  if (!items) return <LoaderCircle className="mx-auto mt-10 size-7 animate-spin text-muted-foreground" aria-hidden="true" />
+  return (
+    <>
+      <TariffsView
+        items={items}
+        proDays={proDays}
+        t={t}
+        lang={lang}
+        draft={draft}
+        setDraft={setDraft}
+        busy={busy}
+        onSave={(key) => post(key, { value: Number(draft[key]) })}
+        onReset={(key) => post(key, { reset: true })}
+      />
+      {toast && (
+        <p role="status" className="mt-3 text-center text-sm text-on">
+          {toast}
+        </p>
+      )}
+    </>
   )
 }
 
