@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Crown, LoaderCircle, Lock, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
 import { api, ApiError, getTelegram, haptic, json } from '@/lib/api'
-import type { AdminLogItem, AdminStats, AdminTariff, AdminUserDetail, AdminUserRow } from '@/lib/admin'
+import type { AdminBotTexts, AdminLogItem, AdminStats, AdminTariff, AdminUserDetail, AdminUserRow } from '@/lib/admin'
 import { MAIN_BOT } from '@/lib/admin'
 import {
   clientPref,
@@ -562,14 +562,53 @@ export function TariffsView({
   )
 }
 
+export function BotTextsCard({ info, lang, t, busy, onSync }: { info: AdminBotTexts; lang: Lang; t: TFn; busy: boolean; onSync: () => void }) {
+  const texts = info.texts[lang]
+  return (
+    <section className="space-y-2 rounded-2xl border bg-card p-3">
+      <h2 className="text-sm font-medium">{t('admin.bt.title')}</h2>
+      <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-xl bg-muted/40 p-3 text-xs leading-relaxed">{texts.description}</pre>
+      <p className="text-xs text-muted-foreground">
+        {t('admin.bt.short')}: {texts.short}
+      </p>
+      <p className={cn('text-xs', info.failed ? 'text-destructive' : 'text-muted-foreground')}>
+        {info.failed
+          ? t('admin.bt.failed')
+          : t('admin.bt.last', { d: info.lastSync ? fmtDateTime(info.lastSync, lang) : t('admin.bt.never') })}
+      </p>
+      <button
+        type="button"
+        onClick={onSync}
+        disabled={busy}
+        className="w-full rounded-full border border-on/50 py-2 text-sm font-medium text-on hover:bg-on-soft disabled:opacity-50"
+      >
+        {t('admin.bt.sync')}
+      </button>
+      <p className="text-[11px] text-muted-foreground">{t('admin.bt.hint')}</p>
+    </section>
+  )
+}
+
 function TariffsTab({ t, lang }: { t: TFn; lang: Lang }) {
   const [items, setItems] = useState<AdminTariff[] | null>(null)
   const [proDays, setProDays] = useState(30)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [bot, setBot] = useState<AdminBotTexts | null>(null)
+  const [botBusy, setBotBusy] = useState(false)
+  const loadBot = () => api<AdminBotTexts>('/api/admin/bot-texts').then(setBot).catch(() => {})
+  const syncBot = async () => {
+    setBotBusy(true)
+    try {
+      setBot(await api<AdminBotTexts>('/api/admin/bot-texts/sync', { method: 'POST' }))
+      haptic('medium')
+    } catch {}
+    setBotBusy(false)
+  }
 
   useEffect(() => {
+    loadBot()
     api<{ items: AdminTariff[]; proPeriodDays: number }>('/api/admin/tariffs')
       .then((r) => {
         setItems(r.items)
@@ -583,6 +622,7 @@ function TariffsTab({ t, lang }: { t: TFn; lang: Lang }) {
     try {
       const r = await api<{ items: AdminTariff[] }>('/api/admin/tariffs', { method: 'POST', body: json({ key, ...body }) })
       setItems(r.items)
+      loadBot()
       setDraft((d) => {
         const n = { ...d }
         delete n[key]
@@ -616,6 +656,11 @@ function TariffsTab({ t, lang }: { t: TFn; lang: Lang }) {
         <p role="status" className="mt-3 text-center text-sm text-on">
           {toast}
         </p>
+      )}
+      {bot && (
+        <div className="mt-4">
+          <BotTextsCard info={bot} lang={lang} t={t} busy={botBusy} onSync={syncBot} />
+        </div>
       )}
     </>
   )

@@ -89,4 +89,13 @@ export interface AdminTariff {
   changed: boolean
 }
 
+export interface AdminBotTexts {
+  texts: Record<'uk' | 'ru', Record<string, string>>
+  placeholders: string[]
+  bots: (string | null)[]
+  lastSync?: string | null
+  failed: boolean
+  overrides: string[]
+}
+
 export const MAIN_BOT = 'Offonsvitlo_bot'
